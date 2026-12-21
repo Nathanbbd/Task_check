@@ -4,6 +4,6 @@
 // qui empêchent quiconque d'autre que toi de lire ou modifier tes tâches.
 // Ne mets JAMAIS ici la clé "service_role" ou "secret".
 window.PILOTE_CONFIG = {
-  supabaseUrl: 'https://VOTRE-PROJET.supabase.co',
-  supabaseAnonKey: 'VOTRE_CLE_ANON'
+  supabaseUrl: 'https://dliwsgogkjsplfdeqefd.supabase.co',
+  supabaseAnonKey: 'sb_publishable_KJ2bRo88S_AbO41bYskkoA_jmjaWtNr'
 };
