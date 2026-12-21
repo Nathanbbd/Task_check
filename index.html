@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Pilote de journée</title>
 <meta name="theme-color" content="#00463c">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -20,6 +20,8 @@
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button,input,select,textarea{font:inherit;color:inherit}
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+input,select,textarea{font-size:max(16px,1em)}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--coral);outline-offset:2px}
 h1,h2,h3{font-family:var(--hd);margin:0;line-height:1.1}
@@ -890,6 +892,8 @@ render();
 if(day().focus)showF();
 try{if(matchMedia('(pointer:fine)').matches)$('#cap').focus()}catch(e){}
 connect();
+['gesturestart','gesturechange'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false});
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 setInterval(()=>{const t=T();if(t!==lastDay){lastDay=t;daily()}const ae=document.activeElement;if(!ovKind&&!(ae&&$('#main').contains(ae)&&/INPUT|SELECT|TEXTAREA/.test(ae.tagName)))render();else header()},30000);
 }
