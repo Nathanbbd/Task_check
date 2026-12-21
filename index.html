@@ -383,7 +383,7 @@ async function connect(){
  try{
   sb=window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey);
   const r=await sb.auth.getSession();user=r.data&&r.data.session?r.data.session.user:null;
-  sb.auth.onAuthStateChange((ev,s)=>{const u=s?s.user:null;if((u&&u.id)!==(user&&user.id)){user=u;synced=false;if(user)startSync();else{if(chan){sb.removeChannel(chan);chan=null}setSync('signedout')}if(ovKind==='set')openSettings()}});
+  sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY')setTimeout(()=>{openSettings();toast('Choisis ton nouveau mot de passe dans Synchronisation.')},300);const u=s?s.user:null;if((u&&u.id)!==(user&&user.id)){user=u;synced=false;if(user)startSync();else{if(chan){sb.removeChannel(chan);chan=null}setSync('signedout')}if(ovKind==='set')openSettings()}});
   if(user)startSync();else{setSync('signedout');ready()}
  }catch(e){setSync('local');ready()}
 }
@@ -750,7 +750,7 @@ function openSettings(){setTimeout(()=>{const b=document.querySelector('#sheet .
 function acct(){
  if(!cfg())return '<div class="sub">Synchro non configurée : renseigne ton projet Supabase dans <b>config.js</b> (voir le README). En attendant, tout est enregistré sur cet appareil.</div>';
  if(!window.supabase)return '<div class="sub">Impossible de charger Supabase (hors ligne ?). Tes données restent enregistrées ici.</div>';
- if(user)return '<div class="sub">Connecté : <b></b>. Tes tâches suivent ton compte sur l\u2019ordinateur et le téléphone.</div><div class="btns"><button class="btn" data-r="retry">Resynchroniser</button><button class="btn" data-r="out">Se déconnecter</button></div><div class="small" id="aErr" style="margin-top:8px;color:var(--coralt)"></div>';
+ if(user)return '<div class="sub">Connecté : <b></b>. Tes tâches suivent ton compte sur l\u2019ordinateur et le téléphone.</div><div class="btns"><button class="btn" data-r="retry">Resynchroniser</button><button class="btn" data-r="out">Se déconnecter</button></div><label for="aNew">Changer de mot de passe</label><input type="password" id="aNew" autocomplete="new-password" placeholder="6 caractères minimum" style="width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:10px 12px;font-size:16px"><div class="btns" style="margin-top:8px"><button class="btn" data-r="pw">Enregistrer le mot de passe</button></div><div class="small" id="aPw" style="margin-top:6px"></div><div class="small" id="aErr" style="margin-top:8px;color:var(--coralt)"></div>';
  return '<div class="sub">Connecte-toi pour retrouver tes tâches sur tous tes appareils.</div><label for="aEmail">E-mail</label><input type="text" id="aEmail" inputmode="email" autocomplete="username"><label for="aPass">Mot de passe</label><input type="password" id="aPass" autocomplete="current-password" style="width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:10px 12px;font-size:16px"><div class="btns" style="margin-top:12px"><button class="btn pri" data-r="in">Se connecter</button><button class="btn" data-r="up">Créer mon compte</button></div><div class="small" id="aMsg" style="margin-top:8px"></div>';
 }
 async function auth(k){
@@ -775,6 +775,7 @@ function setClick(e){
   if(g==='rf'){nr.freq=sb.dataset.k;const t=$('#rTitle').value;openSettings();$('#rTitle').value=t;return}
   if(g==='rd'){const k=+sb.dataset.k;nr.days=nr.days.includes(k)?nr.days.filter(x=>x!==k):[...nr.days,k];sb.setAttribute('aria-pressed',nr.days.includes(k));return}}
  const b=e.target.closest('[data-r]');if(!b)return;const k=b.dataset.r,rid=(b.closest('[data-rid]')||{}).dataset?.rid;
+ if(k==='pw'){const v=$('#aNew').value||'',m=$('#aPw');if(v.length<6){m.textContent='6 caractères minimum.';return}m.textContent='Un instant…';sb.auth.updateUser({password:v}).then(r=>{m.textContent=r.error?r.error.message:'Mot de passe changé. Utilise-le sur tes autres appareils.';if(!r.error)$('#aNew').value=''});return}
  if(k==='retry'){startSync();setTimeout(openSettings,1500);return}
  if(k==='in'||k==='up'||k==='out'){auth(k);return}
  if(k==='seed'){seed();openSettings()}
