@@ -1,5 +1,5 @@
 // Garde l'appli disponible hors ligne. Change la version pour forcer une mise à jour du cache.
-const CACHE = 'pilote-v1';
+const CACHE = 'pilote-v2';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

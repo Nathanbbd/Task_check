@@ -11,6 +11,10 @@ create table if not exists public.items (
 
 alter table public.items enable row level security;
 
+-- Les nouveaux projets Supabase n'ouvrent plus les tables par défaut : on autorise les comptes connectés.
+grant select, insert, update, delete on public.items to authenticated;
+revoke all on public.items from anon;
+
 drop policy if exists "items_select_own" on public.items;
 drop policy if exists "items_insert_own" on public.items;
 drop policy if exists "items_update_own" on public.items;

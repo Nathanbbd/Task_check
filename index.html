@@ -317,13 +317,13 @@ const CAT={today:'Aujourd\u2019hui',urgent:'Urgence',routine:'Routine',deep:'Suj
 
 /* ---------- store (local + Supabase) ---------- */
 const LS='pilote.v1';
-let items=new Map(),sb=null,user=null,synced=false,mode='local',chan=null;
+let items=new Map(),sb=null,user=null,synced=false,mode='local',chan=null,lastErr='';
 try{JSON.parse(localStorage.getItem(LS)||'[]').forEach(o=>items.set(o.id,o))}catch(e){}
 const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify([...items.values()]))}catch(e){}};
 const chain={};let pend=new Set(),dels=new Set();
 try{pend=new Set(JSON.parse(localStorage.getItem(LS+'.p')||'[]'));dels=new Set(JSON.parse(localStorage.getItem(LS+'.d')||'[]'))}catch(e){}
 const savePend=()=>{try{localStorage.setItem(LS+'.p',JSON.stringify([...pend]));localStorage.setItem(LS+'.d',JSON.stringify([...dels]))}catch(e){}};
-function write(id,fn){chain[id]=(chain[id]||Promise.resolve()).then(fn).catch(()=>{if(user)setSync('error')})}
+function write(id,fn){chain[id]=(chain[id]||Promise.resolve()).then(fn).catch(e=>{lastErr=(e&&e.message)||String(e);if(user)setSync('error')})}
 function put(o,quiet){o.upd=Date.now();items.set(o.id,o);saveLocal();pend.add(o.id);dels.delete(o.id);savePend();if(user)push(o);if(!quiet)render()}
 function push(o){const b=JSON.parse(JSON.stringify(o)),id=o.id;write(id,async()=>{const r=await sb.from('items').upsert({user_id:user.id,id,data:b,upd:b.upd});if(r.error)throw r.error;if((items.get(id)||{}).upd===b.upd){pend.delete(id);savePend()}if(mode==='error')setSync('cloud')})}
 function pushDel(id){write(id,async()=>{const r=await sb.from('items').delete().eq('user_id',user.id).eq('id',id);if(r.error)throw r.error;dels.delete(id);savePend()})}
@@ -362,7 +362,7 @@ function listen(){
   if(!o||(o.upd||0)<(+r.upd||0)){items.set(r.id,{...r.data,upd:+r.upd||0});saveLocal();render()}
  }).subscribe();
 }
-function startSync(){setSync('loading');pull().then(listen).catch(()=>{setSync('error');ready()})}
+function startSync(){setSync('loading');pull().then(()=>{lastErr='';listen()}).catch(e=>{lastErr=(e&&e.message)||String(e);setSync('error');ready()})}
 async function connect(){
  const C=cfg();
  if(!C||!window.supabase){setSync('local');ready();return}
@@ -373,7 +373,7 @@ async function connect(){
   if(user)startSync();else{setSync('signedout');ready()}
  }catch(e){setSync('local');ready()}
 }
-const resync=()=>{if(user&&document.visibilityState==='visible')pull().catch(()=>setSync('error'))};
+const resync=()=>{if(user&&document.visibilityState==='visible')pull().then(()=>{lastErr=''}).catch(e=>{lastErr=(e&&e.message)||String(e);setSync('error')})};
 document.addEventListener('visibilitychange',resync);addEventListener('online',resync);setInterval(resync,120000);
 let isReady=false;
 function ready(){if(isReady)return;isReady=true;daily()}
@@ -703,7 +703,7 @@ const SEED=[['KPI & reporting quotidien','daily',[],30,'','09:30'],['Contrôle d
 function seed(){SEED.forEach(([title,freq,days,est,site,due])=>put({id:'c_'+uid(),kind:'recur',title,freq,days,dom:1,est,site,due:due||'',paused:false},true));daily();render();toast('Routines ajoutées. Ajuste-les dans Réglages si besoin.')}
 const freqL=r=>r.freq==='daily'?'Chaque jour ouvré':r.freq==='weekly'?'Chaque '+(r.days||[]).map(d=>DAYS.find(x=>x[0]===d)?.[1]).filter(Boolean).join(', '):'Le '+r.dom+' du mois';
 let nr={freq:'daily',days:[1]};
-function openSettings(){setTimeout(()=>{const b=document.querySelector('#sheet .sub b');if(b&&user&&ovKind==='set'&&b.textContent==='')b.textContent=user.email||''},0);
+function openSettings(){setTimeout(()=>{const b=document.querySelector('#sheet .sub b');if(b&&user&&ovKind==='set'&&b.textContent==='')b.textContent=user.email||'';const ae=$('#aErr');if(ae&&lastErr)ae.textContent='Erreur de synchro : '+lastErr},0);
  const s=S(),R=all('recur');
  openOv('set',head('Réglages')+
  '<div class="sub">Tout s\u2019enregistre dès que tu modifies.</div>'+
@@ -728,7 +728,7 @@ function openSettings(){setTimeout(()=>{const b=document.querySelector('#sheet .
 function acct(){
  if(!cfg())return '<div class="sub">Synchro non configurée : renseigne ton projet Supabase dans <b>config.js</b> (voir le README). En attendant, tout est enregistré sur cet appareil.</div>';
  if(!window.supabase)return '<div class="sub">Impossible de charger Supabase (hors ligne ?). Tes données restent enregistrées ici.</div>';
- if(user)return '<div class="sub">Connecté : <b></b>. Tes tâches suivent ton compte sur l\u2019ordinateur et le téléphone.</div><div class="btns"><button class="btn" data-r="out">Se déconnecter</button></div>';
+ if(user)return '<div class="sub">Connecté : <b></b>. Tes tâches suivent ton compte sur l\u2019ordinateur et le téléphone.</div><div class="btns"><button class="btn" data-r="retry">Resynchroniser</button><button class="btn" data-r="out">Se déconnecter</button></div><div class="small" id="aErr" style="margin-top:8px;color:var(--coralt)"></div>';
  return '<div class="sub">Connecte-toi pour retrouver tes tâches sur tous tes appareils.</div><label for="aEmail">E-mail</label><input type="text" id="aEmail" inputmode="email" autocomplete="username"><label for="aPass">Mot de passe</label><input type="password" id="aPass" autocomplete="current-password" style="width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:10px 12px;font-size:16px"><div class="btns" style="margin-top:12px"><button class="btn pri" data-r="in">Se connecter</button><button class="btn" data-r="up">Créer mon compte</button></div><div class="small" id="aMsg" style="margin-top:8px"></div>';
 }
 async function auth(k){
@@ -738,7 +738,7 @@ async function auth(k){
  if(!email||password.length<6){msg('E-mail et mot de passe (6 caractères minimum).');return}
  msg('Un instant…');
  const r=k==='in'?await sb.auth.signInWithPassword({email,password}):await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});
- if(r.error){msg(r.error.message.includes('Invalid login')?'E-mail ou mot de passe incorrect.':r.error.message);return}
+ if(r.error){const m=r.error.message||'';msg(/Invalid login/i.test(m)?'E-mail ou mot de passe incorrect.':/not confirmed/i.test(m)?'Adresse pas encore confirmée : clique le lien reçu par e-mail, ou désactive « Confirm email » dans Supabase.':m);return}
  if(k==='up'&&!r.data.session){msg('Compte créé. Confirme-le avec le lien reçu par e-mail, puis connecte-toi.');return}
  toast('Connecté. Synchronisation en cours.');
 }
@@ -753,6 +753,7 @@ function setClick(e){
   if(g==='rf'){nr.freq=sb.dataset.k;const t=$('#rTitle').value;openSettings();$('#rTitle').value=t;return}
   if(g==='rd'){const k=+sb.dataset.k;nr.days=nr.days.includes(k)?nr.days.filter(x=>x!==k):[...nr.days,k];sb.setAttribute('aria-pressed',nr.days.includes(k));return}}
  const b=e.target.closest('[data-r]');if(!b)return;const k=b.dataset.r,rid=(b.closest('[data-rid]')||{}).dataset?.rid;
+ if(k==='retry'){startSync();setTimeout(openSettings,1500);return}
  if(k==='in'||k==='up'||k==='out'){auth(k);return}
  if(k==='seed'){seed();openSettings()}
  else if(k==='pause'){const r=get(rid);put({...r,paused:!r.paused});openSettings()}
