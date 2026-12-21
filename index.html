@@ -49,7 +49,9 @@ header h1{font-size:clamp(28px,5vw,44px);font-weight:700;max-width:22ch}
 .types button[data-t=urgent][aria-pressed=true]{background:var(--coral);border-color:var(--coral);color:#fff}
 .hint{font-size:13px;color:#b9d3c9;margin-top:8px}
 .hint b{color:#fff;font-weight:600}
-.capbox:not(:focus-within) .types,.capbox:not(:focus-within) .hint{display:none}
+.capbox{position:relative}
+.capx{position:absolute;left:0;right:0;top:100%;z-index:30;background:var(--g2);border-radius:0 0 16px 16px;padding:2px 4px 12px;box-shadow:0 14px 30px rgba(0,0,0,.25)}
+.capbox:not(:focus-within) .capx{display:none}
 .hgrid{align-items:start}
 .gauge{background:rgba(255,255,255,.08);border-radius:14px;padding:14px 16px}
 .gl{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:#d4e6de;flex-wrap:wrap}
@@ -69,6 +71,7 @@ header h1{font-size:clamp(28px,5vw,44px);font-weight:700;max-width:22ch}
   <div class="hgrid">
    <div class="capbox">
     <form class="cap" id="capForm" autocomplete="off"><input id="cap" placeholder="Ce que tu as en tête… puis Entrée" aria-label="Ajouter une tâche" enterkeyhint="done"><button>Ajouter</button></form>
+    <div class="capx">
     <div class="types" id="types">
      <button type="button" data-t="today" aria-pressed="true">Aujourd'hui</button>
      <button type="button" data-t="urgent" aria-pressed="false">Urgence</button>
@@ -77,6 +80,7 @@ header h1{font-size:clamp(28px,5vw,44px);font-weight:700;max-width:22ch}
      <button type="button" data-t="done" aria-pressed="false">Déjà fait</button>
     </div>
     <div class="hint">Raccourcis : <b>!</b> urgence · <b>@nom</b> en attente · <b>FR10</b>/<b>FR11</b> · <b>30m</b>, <b>1h</b> · <b>avant 9h30</b> · <b>#fond</b> · <b>=</b> déjà fait · <b>//</b> note</div>
+    </div>
    </div>
    <div class="gauge" id="gauge"></div>
   </div>
@@ -160,6 +164,13 @@ main{padding-block:22px 120px}
 .nt{font-size:13.5px;color:var(--mut);margin-top:4px;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:3px}
 .chip{font-size:12.5px;padding:1px 8px;border-radius:999px;background:light-dark(#edf1ee,#1e2d29);color:var(--mut);white-space:nowrap}
+.chip.r{background:var(--g);color:#fff}
+.pl{flex:none;width:40px;height:40px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:var(--g);display:grid;place-items:center;padding:0}
+.pl:hover{border-color:var(--g)}
+.pl.on{background:var(--g);border-color:var(--g);color:#fff}
+:root[data-theme=dark] .pl:not(.on){color:var(--lime)}
+.now{background:light-dark(#eef7e0,#17281f);border-color:light-dark(#cfe6b0,#2b4a33)}
+.now .row{border-color:light-dark(#d9ebc2,#26402e)}
 .chip.u{background:light-dark(#ffe3de,#3d1f1a);color:var(--coralt)}
 .chip.w{background:light-dark(#fbefd6,#33270f);color:var(--wait)}
 .chip.d{background:light-dark(#e3ecfc,#17233d);color:var(--deep)}
@@ -313,6 +324,9 @@ const dueInfo=t=>{if(!t.due)return null;if(t.status==='done'){if(!t.done)return 
 const brk=(D,end=Date.now())=>(D.breaks||[]).reduce((a,b)=>a+Math.max(0,(b.e||end)-b.s),0)/60000;
 const presMin=(D,end)=>{if(!D.in)return 0;end=end||D.out||D.closed||Date.now();return Math.max(0,(end-D.in)/60000-brk(D,end))};
 const onBreak=D=>{const b=(D.breaks||[]).slice(-1)[0];return b&&!b.e?b:null};
+const spentM=t=>(+t.spent||0)+(t.run?(Date.now()-t.run)/60000:0);
+const stopRun=t=>t.run?{...t,spent:Math.round(spentM(t)),run:null}:t;
+const PLAY='<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M7 5l8 5-8 5z" fill="currentColor"/></svg>',PAUSE='<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M6 5h3v10H6zM11 5h3v10h-3z" fill="currentColor"/></svg>';
 const CAT={today:'Aujourd\u2019hui',urgent:'Urgence',routine:'Routine',deep:'Sujet de fond',later:'Plus tard'};
 
 /* ---------- store (local + Supabase) ---------- */
@@ -399,19 +413,20 @@ const open=t=>t.status==='open';
 const due=t=>open(t)&&!t.waiting&&t.cat!=='later'&&t.cat!=='deep'&&(t.plan||'9')<=T();
 function today(){
  const d=day(),topIds=d.top.filter(id=>get(id)),top=topIds.map(get);
- const rest=tasks().filter(t=>due(t)&&!topIds.includes(t.id));
+ const rest=tasks().filter(t=>due(t)&&!topIds.includes(t.id)&&!t.run);
  const by=c=>rest.filter(t=>t.cat===c).sort((a,b)=>(a.due||'99')<(b.due||'99')?-1:(a.due||'99')>(b.due||'99')?1:(a.created||0)-(b.created||0));
  return{d,top,urgent:by('urgent'),routine:by('routine'),todo:by('today'),
   done:tasks().filter(t=>t.status==='done'&&t.doneDay===T()).sort((a,b)=>b.done-a.done),
-  deep:tasks().filter(t=>open(t)&&t.cat==='deep'&&!t.waiting&&!topIds.includes(t.id))};
+  deep:tasks().filter(t=>open(t)&&t.cat==='deep'&&!t.waiting&&!topIds.includes(t.id)&&!t.run),
+  run:tasks().filter(t=>open(t)&&t.run).sort((a,b)=>a.run-b.run)};
 }
 function load(){
  const s=S(),{d,top,urgent,routine,todo}=today(),len=+s.dayLen||480;
  let raw=d.closed?0:d.in?Math.max(0,len-presMin(d)):len;
  const lunchLeft=d.closed||(d.breaks||[]).some(b=>((b.e||Date.now())-b.s)>=20*60000)?0:(+s.lunch||0);
  const avail=Math.round(raw*(1-(+s.reserve||0)/100));
- const openT=[...top.filter(open),...urgent,...routine,...todo];
- const tasksMin=openT.reduce((a,t)=>a+(+t.est||15),0);
+ const {run}=today(),openT=[...top.filter(open),...urgent,...routine,...todo,...run.filter(t=>!top.includes(t))];
+ const tasksMin=openT.reduce((a,t)=>a+Math.max(5,(+t.est||15)-spentM(t)),0);
  const focusMin=d.focusTask&&!d.closed?Math.max(0,(+s.fLen||0)-(d.focusMin||0)):0;
  const endEst=d.in&&!d.closed?Date.now()+(raw+lunchLeft)*60000:null;
  return{avail,raw,len,planned:tasksMin+focusMin,tasksMin,focusMin,endEst,s,d};
@@ -419,7 +434,7 @@ function load(){
 
 /* ---------- render ---------- */
 let view='today',filt='open',site='',query='';
-const meta=t=>{const m=[],di=dueInfo(t);if(di)m.push('<span class="chip'+(di.cls?' '+di.cls:'')+'">'+esc(di.txt)+'</span>');
+const meta=t=>{const m=[],di=dueInfo(t);if(t.run&&open(t))m.push('<span class="chip r">En cours · '+fm(spentM(t))+'</span>');else if(t.spent)m.push('<span class="chip">'+fm(t.spent)+' passées</span>');if(di)m.push('<span class="chip'+(di.cls?' '+di.cls:'')+'">'+esc(di.txt)+'</span>');
  if(t.cat==='urgent')m.push('<span class="chip u">Urgence</span>');
  if(t.cat==='deep')m.push('<span class="chip d">Fond</span>');
  if(t.cat==='routine')m.push('<span class="chip">Routine</span>');
@@ -430,11 +445,11 @@ const meta=t=>{const m=[],di=dueInfo(t);if(di)m.push('<span class="chip'+(di.cls
  if(view==='all'&&open(t)&&t.plan&&t.plan>T())m.push('<span class="chip">Prévue '+esc(wd(t.plan))+'</span>');
  if(t.logged)m.push('<span class="chip">Imprévu traité</span>');
  return m.length?'<span class="meta">'+m.join('')+'</span>':''};
-const row=t=>'<div class="row '+esc(t.cat)+(t.status==='done'?' done':'')+'" data-id="'+esc(t.id)+'"><button class="ck" data-act="toggle" aria-label="'+(t.status==='done'?'Rouvrir':'Terminer')+'">'+CK+'</button><button class="tt" data-act="edit"><span class="t">'+esc(t.title)+'</span>'+meta(t)+(t.note?'<span class="nt">'+esc(t.note)+'</span>':'')+'</button></div>';
+const row=t=>'<div class="row '+esc(t.cat)+(t.status==='done'?' done':'')+'" data-id="'+esc(t.id)+'"><button class="ck" data-act="toggle" aria-label="'+(t.status==='done'?'Rouvrir':'Terminer')+'">'+CK+'</button><button class="tt" data-act="edit"><span class="t">'+esc(t.title)+'</span>'+meta(t)+(t.note?'<span class="nt">'+esc(t.note)+'</span>':'')+'</button>'+(open(t)?'<button class="pl'+(t.run?' on':'')+'" data-act="'+(t.run?'stop':'start')+'" aria-label="'+(t.run?'Mettre en pause':'Commencer')+'" title="'+(t.run?'Mettre en pause':'Commencer')+'">'+(t.run?PAUSE:PLAY)+'</button>':'')+'</div>';
 const list=(a,e)=>a.length?'<div class="list">'+a.map(row).join('')+'</div>':'<div class="empty">'+e+'</div>';
 
 function header(){
- const L=load(),{d,top,urgent,done}=today();
+ const L=load(),{d,top,done,run}=today(),urgent=[...today().urgent,...run.filter(t=>t.cat==='urgent')];
  $('#hDate').textContent=(x=>x[0].toUpperCase()+x.slice(1))(dl(T()))+(d.in?' · embauché à '+hmT(d.in)+((d.out||d.closed)?' · débauché à '+hmT(d.out||d.closed):''):'');
  const nx=d.closed?null:tasks().filter(t=>open(t)&&t.due&&!t.waiting&&(t.plan||'9')<=T()).sort((a,b)=>a.due<b.due?-1:1)[0],ni=nx&&dueInfo(nx);
  const tDone=top.filter(t=>t.status==='done').length,imp=done.filter(t=>t.cat==='urgent'||t.logged).length+(d.pings||0);
@@ -468,6 +483,8 @@ function vToday(){
  }
  const slots=[0,1,2].map(i=>top[i]?'<div class="slot"><span class="k">'+(i+1)+'</span>'+row(top[i])+'</div>':'<button class="slot emptys" data-act="pick"><span class="k">'+(i+1)+'</span>Choisir une priorité</button>').join('');
  const fPct=Math.min(100,(d.focusMin||0)/(+s.fLen||1)*100);
+ const run=today().run;
+ if(run.length)out+='<section class="card now" style="margin-bottom:22px"><h2>En cours <small>'+run.length+'</small></h2>'+list(run,'')+'</section>';
  out+='<div class="grid"><div class="col">'+
  '<section class="card"><div class="sect"><h2>Top 3 du jour <small>ce qui fera de cette journée une bonne journée</small></h2></div><div class="tops">'+slots+'</div></section>'+
  '<section class="card focus"><h2>Créneau protégé <small style="color:#cfe3da">'+fm(s.fLen)+' quand tu veux'+'</small></h2><div class="sub">Un seul sujet de fond, notifications coupées. Les urgences attendront '+fm(s.fLen)+'.</div>'+
@@ -583,10 +600,12 @@ $('#cap').addEventListener('paste',e=>{const t=(e.clipboardData||{}).getData?.('
 /* ---------- actions ---------- */
 function topAdd(id){const d=day();if(d.top.includes(id))return;if(d.top.filter(x=>get(x)).length>=3){toast('Ton Top 3 est complet. Retire une priorité avant d\u2019en ajouter une.');return}putDay({top:[...d.top.filter(x=>get(x)),id]});const t=get(id);if(t&&(t.plan||'9')>T()&&t.cat!=='deep'&&t.cat!=='later')put({...t,plan:T()})}
 function topDel(id){putDay({top:day().top.filter(x=>x!==id)})}
+function startTask(id){const t=get(id);if(!t)return;put({...t,run:Date.now(),...(t.cat==='later'?{cat:'today',plan:T()}:(t.plan&&t.plan>T()?{plan:T()}:{}))});toast('C\u2019est parti : «\u00a0'+t.title+'\u00a0».')}
+function stopTask(id){const t=get(id);if(!t)return;const n=stopRun(t);put(n);toast('En pause. '+fm(n.spent)+' passées dessus.')}
 function toggle(id){
  const t=get(id);if(!t)return;
  if(t.status==='done'){put({...t,status:'open',done:null,doneDay:null});return}
- put({...t,status:'done',done:Date.now(),doneDay:T(),waiting:null});
+ put({...stopRun(t),status:'done',done:Date.now(),doneDay:T(),waiting:null});
  const {top}=today();
  if(top.length===3&&top.every(x=>x.status==='done')&&day().top.includes(id))toast('Tes 3 priorités sont faites. Tout le reste est du bonus.');
  else toast('Fait.',[['Annuler',()=>put({...get(id),status:'open',done:null,doneDay:null})]]);
@@ -610,6 +629,8 @@ document.addEventListener('click',e=>{
  else if(a==='fpause')fEnd(false);
  else if(a==='bilan')openBilan();
  else if(a==='openset')openSettings();
+ else if(a==='start')startTask(id);
+ else if(a==='stop')stopTask(id);
  else if(a==='peek'){peek=true;render()}
  else if(a==='pause'){const d=day();putDay({breaks:[...(d.breaks||[]),{s:Date.now()}]})}
  else if(a==='resume'){const d=day(),bs=(d.breaks||[]).map(b=>b.e?b:{...b,e:Date.now()});putDay({breaks:bs});const last=bs.slice(-1)[0];if(last)toast('Pause de '+fm((last.e-last.s)/60000)+'. Bon retour.')}
@@ -656,7 +677,7 @@ function openTask(id){
  '<label for="eDue">À faire avant</label><input type="time" id="eDue" value="'+esc(t.due||'')+'">'+
  '<label for="ePlan">Prévue le</label><input type="date" id="ePlan" value="'+esc(t.plan||'')+'">'+
  '<div class="acts">'+
- (t.status==='done'?'<button class="btn" data-e="reopen">Rouvrir</button>':'<button class="btn pri" data-e="done">Terminer</button>')+
+ (t.status==='done'?'<button class="btn" data-e="reopen">Rouvrir</button>':'<button class="btn pri" data-e="done">Terminer</button><button class="btn" data-e="run">'+(t.run?'Mettre en pause':'Commencer')+'</button>')+
  (t.status==='open'?'<button class="btn" data-e="top">'+(inTop?'Retirer du Top 3':'Mettre en Top 3')+'</button><button class="btn" data-e="post">Reporter à '+esc(wd(nw))+'</button><button class="btn" data-e="later">Plus tard</button><button class="btn" data-e="drop">Abandonner</button>':'')+
  '<button class="btn ghost" data-e="del" style="color:var(--coralt)">Supprimer</button></div>');
  sh.dataset.id=id;
@@ -678,6 +699,7 @@ sh.addEventListener('click',e=>{
    put(n);sb.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===sb));if(k==='cat')$('#ePlan').value=n.plan||'';return}
   const a=e.target.closest('[data-e]');if(!a)return;const k=a.dataset.e;
   if(k==='done'){toggle(id);closeOv()}
+  else if(k==='run'){closeOv();t.run?stopTask(id):startTask(id)}
   else if(k==='reopen'){put({...t,status:'open',done:null,doneDay:null});closeOv()}
   else if(k==='top'){day().top.includes(id)?topDel(id):topAdd(id);closeOv()}
   else if(k==='post'){postpone(id);closeOv();toast('Reportée. C\u2019est décider, pas abandonner.')}
@@ -796,7 +818,7 @@ $('#fForm').addEventListener('submit',e=>{e.preventDefault();const i=$('#fCap');
 /* ---------- bilan ---------- */
 let B=null;
 function openBilan(){
- const {top,urgent,routine,todo}=today(),rem=[...top.filter(open),...urgent,...todo,...routine];
+ const {top,urgent,routine,todo,run}=today(),rem=[...run.filter(t=>!top.includes(t)),...top.filter(open),...urgent,...todo,...routine];
  B={step:0,ch:{},top:[],note:''};rem.forEach(t=>B.ch[t.id]=t.cat==='routine'?'skip':'next');
  const nw=nextWork(T());B.top=day(nw).top.filter(id=>get(id)&&open(get(id))).slice(0,3);
  ovKind='bilan';ov.classList.add('open');document.body.style.overflow='hidden';renderB();
@@ -845,6 +867,7 @@ function bClick(e){
  else if(k==='close'){
   const nw=nextWork(T());
   Object.entries(B.ch).forEach(([id,c])=>{const t=get(id);if(!t||!open(t))return;
+   if(t.run)Object.assign(t,stopRun(t));
    if(c==='next')put({...t,plan:nw,moved:(t.moved||0)+(t.cat==='routine'?0:1)},true);
    else if(c==='later')put({...t,cat:'later',plan:null},true);
    else if(c==='drop')put({...t,status:'dropped'},true);
