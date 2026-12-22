@@ -570,16 +570,20 @@ function render(){
 /* ---------- quick capture ---------- */
 let qtype='today';
 function parse(raw){
+ // Le titre reste tel que tu l'as tapé : on lit seulement les infos (site, échéance, durée, @nom) sans rien retirer.
  let nt='';raw=raw.replace(/\s*\/\/\s*([\s\S]*)$/,(m,x)=>{nt=x.trim();return ''});
- let s=' '+raw.trim()+' ';const p={cat:qtype==='done'?'today':qtype,site:'',est:0,who:null,doneNow:qtype==='done'};
- if(/^\s*!/.test(s)){p.cat='urgent';s=s.replace('!','')}
- if(/^\s*=/.test(s)){p.doneNow=true;s=s.replace('=','')}
- s=s.replace(/\s#fond(?=\s)/i,()=>{p.cat='deep';return ' '}).replace(/\s#(plustard|later)(?=\s)/i,()=>{p.cat='later';return ' '});
- s=s.replace(/\s(fr1[01])(?=\s)/i,(m,x)=>{p.site=x.toUpperCase();return ' '});
- s=s.replace(/\s(?:avant|<)\s?(\d{1,2})\s?(?:h|:)\s?(\d{2})?(?=\s)/i,(m,h,mi)=>{p.due=pad(+h)+':'+(mi||'00');return ' '});
- s=s.replace(/\s(\d+(?:[.,]\d+)?)\s?(h|min|mn|m)(?=\s)/i,(m,n,u)=>{n=parseFloat(n.replace(',','.'));p.est=Math.round(u.toLowerCase()==='h'?n*60:n);return ' '});
- s=s.replace(/\s@([\p{L}\d_.'-]+)/u,(m,w)=>{p.who=w;return ' '});
- p.title=s.replace(/\s+/g,' ').trim();p.note=nt;return p;
+ let s=raw.trim();const p={cat:qtype==='done'?'today':qtype,site:'',est:0,who:null,doneNow:qtype==='done'};
+ if(/^!/.test(s)){p.cat='urgent';s=s.slice(1).trim()}
+ else if(/^=/.test(s)){p.doneNow=true;s=s.slice(1).trim()}
+ s=(' '+s+' ').replace(/\s#fond(?=\s)/i,()=>{p.cat='deep';return ' '}).replace(/\s#(plustard|later)(?=\s)/i,()=>{p.cat='later';return ' '}).trim();
+ const t=' '+s+' ';
+ const fr=t.match(/\s(fr1[01])(?=[\s,.;:)])/i);if(fr)p.site=fr[1].toUpperCase();
+ let rest=t;const du=t.match(/\s(?:avant|<)\s?(\d{1,2})\s?(?:h|:)\s?(\d{2})?(?=\s)/i);
+ if(du&&+du[1]<24){p.due=pad(+du[1])+':'+(du[2]||'00');rest=t.replace(du[0],' ')}
+ const es2=rest.match(/(?:^|\s)(\d+(?:[.,]\d+)?)\s?(h|min|mn|m)(?=[\s,.;:)])/i);
+ if(es2){const before=rest.slice(0,es2.index+1).trim().split(/\s+/).pop()||'';if(!/^(à|a|vers|de|dès|avant|après|jusqu'à)$/i.test(before)){let n=parseFloat(es2[1].replace(',','.'));n=Math.round(es2[2].toLowerCase()==='h'?n*60:n);if(n>0&&n<=480)p.est=n}}
+ const w=t.match(/\s@([\p{L}\d_.'-]+)/u);if(w)p.who=w[1];
+ p.title=s;p.note=nt;return p;
 }
 function add(raw,src){
  const p=parse(raw);if(!p.title)return;
